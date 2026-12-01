@@ -115,6 +115,81 @@ public class GTAVWebhookScript : Script
                     }
                     break;
                 }
+            case "random_replace_vehicle":
+                {
+                    Vehicle oldVehicle = Game.Player.Character.CurrentVehicle;
+
+                    if (oldVehicle == null)
+                    {
+                        Logger.Log("Cannot replace vehicle because player is not in a vehicle");
+                        break;
+                    }
+
+                    try
+                    {
+                        Array vehicleValues = Enum.GetValues(typeof(VehicleHash));
+                        List<VehicleHash> candidates = new List<VehicleHash>();
+
+                        foreach (object value in vehicleValues)
+                        {
+                            VehicleHash hash = (VehicleHash)value;
+                            Model candidateModel = new Model(hash);
+
+                            if (candidateModel.IsInCdImage && candidateModel.IsValid && candidateModel.IsVehicle)
+                                candidates.Add(hash);
+                        }
+
+                        if (candidates.Count == 0)
+                        {
+                            Logger.Log("No valid vehicle models found");
+                            break;
+                        }
+
+                        // Shuffle the candidates so each Gift can select a different random vehicle.
+                        Random random = new Random(Guid.NewGuid().GetHashCode());
+                        Vehicle newVehicle = null;
+                        Model selectedModel = null;
+
+                        while (candidates.Count > 0)
+                        {
+                            int index = random.Next(candidates.Count);
+                            VehicleHash selectedHash = candidates[index];
+                            candidates.RemoveAt(index);
+
+                            Model model = new Model(selectedHash);
+                            model.Request(1000);
+
+                            if (model.IsLoaded)
+                            {
+                                selectedModel = model;
+                                Vector3 spawnPosition = oldVehicle.Position + oldVehicle.ForwardVector * 2.5f;
+                                newVehicle = World.CreateVehicle(model, spawnPosition, oldVehicle.Heading);
+                                break;
+                            }
+                        }
+
+                        if (newVehicle == null)
+                        {
+                            Logger.Log("Failed to load a random vehicle model");
+                            break;
+                        }
+
+                        Game.Player.Character.SetIntoVehicle(newVehicle, VehicleSeat.Driver);
+                        spawnedVehicles.Add(newVehicle);
+                        oldVehicle.Delete();
+
+                        if (selectedModel != null)
+                            selectedModel.MarkAsNoLongerNeeded();
+
+                        Logger.Log("Current vehicle replaced with a random vehicle: " + newVehicle.DisplayName);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Log("Failed to replace current vehicle: " + ex.Message);
+                    }
+
+                    break;
+                }
             case "remove_spawned_vehicles":
                 {
                     try
